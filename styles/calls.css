@@ -1,0 +1,243 @@
+/* Calls (components/calls/*). Every class starts with cl-. Colours come from the theme variables in
+   app/globals.css; the call stage itself is dark in every theme (as in WhatsApp and Telegram), tinted with the
+   accent, and warm in the night theme. Phone first; nothing here scrolls sideways at 320px.
+   Layers: call bar 74, call screen 75, incoming call 76 (toasts stay above at 90). */
+
+.cl-screen, .cl-incoming, .cl-bar {
+  --cl-ink: #ffffff;
+  --cl-green: #1fa855;
+  --cl-red: #e5484d;
+  --cl-stage: color-mix(in srgb, var(--accent) 20%, #0b0d17);
+  --cl-glass: color-mix(in srgb, var(--cl-ink) 16%, transparent);
+  --cl-glass-hover: color-mix(in srgb, var(--cl-ink) 26%, transparent);
+}
+html[data-theme='night'] .cl-screen, html[data-theme='night'] .cl-incoming, html[data-theme='night'] .cl-bar {
+  --cl-ink: #f1dfbd;
+  --cl-green: #6f8f3e;
+  --cl-red: #b9573f;
+  --cl-stage: color-mix(in srgb, var(--accent) 22%, #0d0a07);
+}
+.cl-audio { display: none; }
+.cl-gone { visibility: hidden; }
+.cl-mirror { transform: scaleX(-1); }
+
+/* ---------- Full call screen: full page on phones, a large window from 820px ---------- */
+.cl-screen { position: fixed; inset: 0; z-index: var(--z-call); display: flex; animation: fade 0.18s ease; }
+.cl-window {
+  position: relative; flex: 1; min-width: 0; height: 100dvh; overflow: hidden; outline: none;
+  display: flex; flex-direction: column; color: var(--cl-ink);
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 72%),
+    var(--cl-stage);
+}
+@media (min-width: 820px) {
+  .cl-screen {
+    align-items: center; justify-content: center; padding: 24px;
+    background: var(--overlay); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .cl-window {
+    flex: none; width: min(960px, 100%); height: min(680px, calc(100dvh - 48px));
+    border-radius: var(--r-lg); box-shadow: var(--shadow-lg); animation: pop 0.22s var(--ease);
+  }
+}
+
+.cl-remote, .cl-self-full { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.cl-remote.cl-fit { object-fit: contain; }
+@media (min-width: 820px) { .cl-remote { object-fit: contain; } }
+.cl-shade {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(rgba(0, 0, 0, 0.5), transparent 28%, transparent 62%, rgba(0, 0, 0, 0.6));
+}
+
+.cl-top {
+  position: relative; z-index: 3; flex: none; display: flex; align-items: flex-start; gap: 8px;
+  padding: max(12px, env(safe-area-inset-top)) 12px 8px; transition: opacity 0.3s ease;
+}
+.cl-icon, .cl-icon-space { flex: none; width: 40px; height: 40px; }
+.cl-icon {
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: var(--cl-glass); color: var(--cl-ink); transition: background-color 0.15s ease;
+}
+.cl-icon:hover { background: var(--cl-glass-hover); }
+.cl-top-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; padding-top: 2px; }
+.cl-top-name { max-width: 100%; font-size: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-top-status { display: inline-flex; align-items: center; gap: 3px; font-size: 0.85em; opacity: 0.9; font-variant-numeric: tabular-nums; }
+.cl-e2ee { display: inline-flex; align-items: center; gap: 5px; font-size: 0.78em; opacity: 0.75; }
+
+.cl-center {
+  position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; text-align: center;
+}
+.cl-fill { flex: 1; min-height: 0; }
+.cl-name { max-width: 100%; margin-top: 14px; font-size: clamp(1.4em, 6vw, 1.9em); font-weight: 700; overflow-wrap: anywhere; }
+.cl-status { font-size: 1.02em; opacity: 0.88; font-variant-numeric: tabular-nums; }
+.cl-note { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85em; opacity: 0.75; }
+
+/* The big avatar breathes gently while the call rings or runs. */
+.cl-avatar { position: relative; display: grid; place-items: center; border-radius: 50%; }
+.cl-avatar .avatar { box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
+.cl-pulse::before, .cl-pulse::after {
+  content: ''; position: absolute; inset: -8px; border-radius: 50%; pointer-events: none;
+  border: 2px solid color-mix(in srgb, var(--cl-ink) 30%, transparent);
+  animation: cl-ring 2.6s ease-out infinite;
+}
+.cl-pulse::after { animation-delay: 1.3s; }
+@keyframes cl-ring { from { transform: scale(0.94); opacity: 0.8; } to { transform: scale(1.3); opacity: 0; } }
+
+/* My camera, picture-in-picture: drag it, it snaps to a corner. */
+.cl-pip {
+  position: absolute; z-index: 4; width: clamp(92px, 27vw, 132px); aspect-ratio: 3 / 4;
+  border-radius: var(--r); overflow: hidden; background: #000; box-shadow: var(--shadow-lg);
+  border: 1px solid color-mix(in srgb, var(--cl-ink) 22%, transparent);
+  touch-action: none; cursor: grab; user-select: none; transition: transform 0.25s var(--ease);
+}
+.cl-pip:active { cursor: grabbing; }
+.cl-pip.cl-tl { top: calc(64px + env(safe-area-inset-top)); left: 12px; }
+.cl-pip.cl-tr { top: calc(64px + env(safe-area-inset-top)); right: 12px; }
+.cl-pip.cl-bl { bottom: calc(104px + env(safe-area-inset-bottom)); left: 12px; }
+.cl-pip.cl-br { bottom: calc(104px + env(safe-area-inset-bottom)); right: 12px; }
+@media (min-width: 820px) {
+  .cl-pip { width: 220px; aspect-ratio: 16 / 9; }
+}
+.cl-pip-video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.cl-pip-off {
+  width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: var(--cl-stage); color: var(--cl-ink);
+}
+
+/* Controls: round buttons in one row; five still fit at 320px. */
+.cl-controls {
+  position: relative; z-index: 3; flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: clamp(8px, 3vw, 16px); padding: 16px 12px max(20px, calc(env(safe-area-inset-bottom) + 12px));
+  transition: opacity 0.3s ease;
+}
+.cl-ctl {
+  flex: none; width: clamp(48px, 14vw, 56px); height: clamp(48px, 14vw, 56px); padding: 0;
+  display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: var(--cl-glass); color: var(--cl-ink);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+.cl-ctl:hover:not(:disabled) { background: var(--cl-glass-hover); }
+.cl-ctl:active:not(:disabled) { transform: scale(0.94); }
+.cl-ctl.on { background: var(--cl-ink); color: #15171f; }
+.cl-ctl.cl-end { background: var(--cl-red); color: #fff; }
+.cl-ctl.cl-end:hover:not(:disabled) { background: color-mix(in srgb, var(--cl-red) 88%, #000); }
+.cl-screen :focus-visible { outline-color: var(--cl-ink); }
+
+/* Video: the overlay fades when nobody touches the screen for a while. */
+.cl-idle { cursor: none; }
+.cl-idle .cl-top, .cl-idle .cl-controls { opacity: 0; pointer-events: none; }
+.cl-ended .cl-controls { opacity: 0.5; }
+
+/* ---------- Incoming call: full screen on phones, a card top-right from 640px ---------- */
+.cl-incoming {
+  position: fixed; inset: 0; z-index: var(--z-incoming); display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  gap: 24px; padding: max(56px, calc(env(safe-area-inset-top) + 40px)) 20px max(44px, calc(env(safe-area-inset-bottom) + 28px));
+  color: var(--cl-ink);
+  background:
+    radial-gradient(120% 70% at 50% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 72%),
+    var(--cl-stage);
+  animation: fade 0.2s ease;
+}
+.cl-in-who { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; }
+.cl-in-text { min-width: 0; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cl-in-name { max-width: 100%; font-size: 1.7em; font-weight: 700; overflow-wrap: anywhere; line-height: 1.2; }
+.cl-in-sub { display: inline-flex; align-items: center; gap: 6px; opacity: 0.9; }
+.cl-in-actions { width: 100%; max-width: 320px; display: flex; justify-content: space-around; }
+.cl-in-action { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 0.85em; }
+.cl-round {
+  width: 66px; height: 66px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%;
+  color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); transition: transform 0.1s ease, filter 0.15s ease;
+}
+.cl-round:hover { filter: brightness(1.07); }
+.cl-round:active { transform: scale(0.94); }
+.cl-accept { background: var(--cl-green); animation: cl-nudge 1.8s ease-in-out infinite; }
+.cl-decline { background: var(--cl-red); }
+@keyframes cl-nudge { 0%, 70%, 100% { transform: translateY(0); } 80% { transform: translateY(-5px); } 90% { transform: translateY(0); } }
+@media (max-width: 639px) {
+  .cl-in-avatar .avatar { --size: 120px !important; }
+}
+@media (min-width: 640px) {
+  .cl-incoming {
+    inset: auto; top: 16px; right: 16px; width: 360px; justify-content: flex-start; align-items: stretch; gap: 16px;
+    padding: 18px; border-radius: var(--r-lg); border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); box-shadow: var(--shadow-lg); animation: cl-drop 0.24s var(--ease);
+  }
+  .cl-in-who { flex-direction: row; align-items: center; gap: 14px; text-align: left; }
+  .cl-in-text { align-items: flex-start; gap: 3px; }
+  .cl-in-name { font-size: 1.08em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+  .cl-in-sub { font-size: 0.9em; color: var(--muted); opacity: 1; }
+  .cl-in-e2ee { color: var(--muted); }
+  .cl-incoming .cl-pulse::before, .cl-incoming .cl-pulse::after { inset: -5px; border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .cl-in-actions { max-width: none; justify-content: flex-end; gap: 18px; }
+  .cl-round { width: 50px; height: 50px; box-shadow: var(--shadow); }
+  .cl-in-action { font-size: 0.78em; color: var(--muted); gap: 5px; }
+}
+@keyframes cl-drop { from { opacity: 0; transform: translateY(-10px); } }
+
+/* ---------- Minimised: a floating bar above the composer on phones, at the foot of the chat list from 820px ---------- */
+.cl-bar {
+  position: fixed; z-index: var(--z-call); left: 8px; right: 8px; bottom: calc(84px + env(safe-area-inset-bottom));
+  max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 5px;
+  border-radius: 999px; background: color-mix(in srgb, var(--cl-green) 90%, #000); color: #fff;
+  box-shadow: var(--shadow-lg); animation: fade 0.2s ease;
+}
+html[data-theme='night'] .cl-bar { color: var(--cl-ink); }
+@media (min-width: 820px) {
+  .cl-bar { left: 12px; right: auto; bottom: 12px; width: 296px; margin: 0; }
+}
+.cl-bar-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 6px 0 0;
+  border: 0; border-radius: 999px; background: transparent; color: inherit; text-align: left;
+}
+.cl-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.cl-bar-text strong { font-size: 0.92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-bar-status { font-size: 0.78em; opacity: 0.9; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-bar-btn {
+  flex: none; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18); color: inherit; transition: background-color 0.15s ease;
+}
+.cl-bar-btn:hover { background: rgba(255, 255, 255, 0.28); }
+.cl-bar-btn.on { background: #fff; color: #15171f; }
+.cl-bar-end { background: var(--cl-red); }
+.cl-bar-end:hover { background: color-mix(in srgb, var(--cl-red) 88%, #000); }
+.cl-bar.cl-ended { background: color-mix(in srgb, var(--text) 80%, var(--panel)); color: var(--panel); }
+
+/* ---------- Call log in the chat (MessageItem, kind 'call') ---------- */
+.cl-log {
+  max-width: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+  padding: 8px 10px 8px 8px; border-radius: 14px;
+  background: var(--theirs); color: var(--theirs-text); box-shadow: var(--shadow-sm);
+}
+.cl-log-icon {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent-text);
+}
+.cl-log.missed .cl-log-icon { background: var(--danger-soft); color: var(--danger); }
+.cl-log-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cl-log-label { font-weight: 600; font-size: 0.95em; }
+.cl-log.missed .cl-log-label { color: var(--danger); }
+.cl-log-sub { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 0.76em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cl-arrow { flex: none; color: var(--ok); }
+.cl-arrow.missed { color: var(--danger); }
+.cl-log-back {
+  flex: none; margin-left: auto; min-height: 32px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--panel-2); color: var(--accent-text);
+  font-size: 0.82em; font-weight: 600; transition: background-color 0.15s ease;
+}
+.cl-log-back:hover:not(:disabled) { background: var(--hover); }
+
+/* ---------- Calls view in the sidebar ---------- */
+.cl-hist-item { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.cl-hist-row { flex: 1; width: auto; min-width: 0; }
+.cl-hist-sub { display: flex; align-items: center; gap: 5px; }
+.cl-hist-when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-missed-text { color: var(--danger); }
+
+/* ---------- Motion: respect the device setting ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .cl-pulse::before, .cl-pulse::after, .cl-accept { animation: none; }
+  .cl-pulse::after { display: none; }
+  .cl-pip { transition: none; }
+}
